@@ -1,0 +1,137 @@
+\chapter{Конструкторский раздел}
+\section{Функциональная модель}
+На рисунке~\ref{fig:idef0-a0} представлена контекстная диаграмма A-0 в нотации IDEF0. Входом служат события начала и завершения softirq, выходом --- статистика по процессорам и журнал последних событий. Управлением являются номер отбираемого вида, параметр записи журнала и правила сопоставления пар. Механизмами выступают подсистема точек трассировки, монотонные часы, память модуля и файловая система \code{/proc}.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,font=\small]
+\tikzset{lbl/.style={align=center,font=\footnotesize,inner sep=2pt}}
+\draw[thick] (0,0) rectangle (7,3);
+\node[align=center,text width=6cm] at (3.5,1.6) {Наблюдать выполнение\\\code{NET_RX_SOFTIRQ}};
+\node at (6.6,0.3) {A0};
+\draw[arr] (-3.2,1.5)--(0,1.5);
+\node[lbl,above] at (-1.6,1.55) {События\\\code{softirq_entry},\\\code{softirq_exit}};
+\draw[arr] (7,2)--(10.2,2);
+\node[lbl,above] at (8.6,2.05) {Статистика\\по процессорам};
+\draw[arr] (7,1)--(10.2,1);
+\node[lbl,below] at (8.6,0.95) {Журнал\\событий};
+\foreach \x/\t in {1.2/{Номер\\вида},3.5/{Параметр\\журнала},5.8/{Правила\\сопоставления}}
+  {\draw[arr] (\x,4.4)--(\x,3); \node[lbl,above] at (\x,4.4) {\t};}
+\foreach \x/\t in {1.2/{Точки\\трассировки},3.5/{Монотонные\\часы},5.8/{Память,\\\code{/proc}}}
+  {\draw[arr] (\x,-1.4)--(\x,0); \node[lbl,below] at (\x,-1.4) {\t};}
+\end{tikzpicture}
+\caption{Контекстная диаграмма A-0}
+\label{fig:idef0-a0}
+\end{figure}
+
+Декомпозиция блока A0 приведена на рисунке~\ref{fig:idef0-a1}. Блок A1 отбирает события вида \code{NET_RX_SOFTIRQ}, блок A2 сопоставляет начало и завершение на одном процессоре и вычисляет длительность, блок A3 обновляет статистику и журнал, блок A4 создаёт копию данных при открытии файла и выдаёт её пользователю.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,font=\scriptsize]
+\tikzset{ib/.style={draw,thick,minimum width=2.8cm,minimum height=1.3cm,align=center,text width=2.6cm,font=\footnotesize}}
+\node[ib] (a1) at (1.4,0) {Отобрать события};
+\node[ib] (a2) at (5.0,-2) {Сопоставить пару, вычислить длительность};
+\node[ib] (a3) at (8.6,-4) {Обновить статистику и журнал};
+\node[ib] (a4) at (12.2,-6) {Создать копию и выдать};
+\foreach \b/\n in {a1/A1,a2/A2,a3/A3,a4/A4} \node[anchor=south east,inner sep=2pt] at (\b.south east) {\n};
+% входы и выходы
+\draw[arr] (-1.4,0)--(a1.west) node[pos=0.45,above] {События};
+\draw[arr] (a1.east)--++(0.4,0)|-(a2.west);
+\node[anchor=west,align=left] at (3.25,-0.75) {События\\приёма};
+\draw[arr] (a2.east)--++(0.4,0)|-(a3.west);
+\node[anchor=west,align=left] at (6.85,-2.75) {Длительность,\\результат};
+\draw[arr] (a3.east)--++(0.4,0)|-(a4.west);
+\node[anchor=west,align=left] at (10.45,-4.75) {Данные\\ЦП};
+\draw[arr] (a4.east)--++(1.6,0) node[pos=0.5,above,align=center] {Статистика,\\журнал};
+% управление
+\draw[arr] (1.4,1.5)--(a1.north) node[pos=0,above] {Номер вида};
+\draw[arr] (5.0,0.3)--(a2.north) node[pos=0,above,align=center] {Правила\\сопоставления};
+\draw[arr] (8.6,-1.6)--(a3.north) node[pos=0,above,align=center] {Параметр\\журнала};
+% механизмы
+\draw[arr] (1.4,-2.3)--(a1.south) node[pos=0,below,align=center] {Точки\\трассировки};
+\draw[arr] (5.0,-4.3)--(a2.south) node[pos=0,below,align=center] {Монотонные\\часы};
+\draw[arr] (8.6,-6.3)--(a3.south) node[pos=0,below,align=center] {Память\\модуля};
+\draw[arr] (12.2,-8.3)--(a4.south) node[pos=0,below,align=center] {\code{/proc},\\\code{seq_file}};
+\end{tikzpicture}
+\caption{Декомпозиция блока A0}
+\label{fig:idef0-a1}
+\end{figure}
+
+\section{Структура программного обеспечения}
+Программное обеспечение состоит из трёх частей:
+\begin{itemize}
+\item загружаемый модуль ядра \code{netrx_monitor} --- подключает обработчики к точкам трассировки, ведёт статистику и журнал, создаёт файлы в \code{/proc};
+\item программа \code{netrxctl} --- читает файл статистики, проверяет его и выводит таблицу по процессорам и общие показатели;
+\item программа \code{udp_load} --- передаёт и принимает дейтаграммы UDP для создания сетевой нагрузки.
+\end{itemize}
+
+Взаимодействие частей с подсистемами ядра показано на рисунке~\ref{fig:structure}.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,font=\small]
+\tikzset{bx/.style={draw,thick,align=center,minimum height=1cm,text width=5cm}}
+\node[bx] (udp) at (0,0) {\code{udp_load}};
+\node[bx] (ctl) at (8.5,0) {\code{netrxctl}, \code{cat}};
+\node[bx] (net) at (0,-2.2) {Сетевая подсистема, NAPI};
+\node[bx] (soft) at (0,-3.9) {\code{handle_softirqs}};
+\node[bx] (tp) at (0,-5.6) {Точки трассировки \code{softirq_entry}, \code{softirq_exit}};
+\node[bx] (proc) at (8.5,-2.2) {\code{/proc/netrx_monitor}};
+\node[bx,minimum height=2.6cm] (mod) at (8.5,-4.75) {Модуль \code{netrx_monitor}:\\обработчики, данные ЦП, журнал};
+\draw[arr] (udp)--node[pos=0.22,right]{\code{send}, \code{recv}}(net);
+\draw[arr] (net)--(soft);\draw[arr] (soft)--(tp);
+\draw[arr] (tp.east)--node[above]{вызов}(tp.east-|mod.west);
+\draw[arr] (mod)--(proc);\draw[arr] (proc)--node[pos=0.78,right]{\code{read}}(ctl);
+\draw[dashed,thick] (-2.8,-1.1)--(11.6,-1.1);
+\node[anchor=south,font=\scriptsize] at (4.25,-1.05) {Режим пользователя};
+\node[anchor=north,font=\scriptsize] at (4.25,-1.15) {Режим ядра};
+\end{tikzpicture}
+\caption{Взаимодействие разработанного ПО с подсистемами ядра}
+\label{fig:structure}
+\end{figure}
+
+\section{Точки входа модуля}
+Модуль имеет следующие точки входа:
+\begin{itemize}
+\item \code{netrx_init} --- функция загрузки, вызывается при \code{insmod};
+\item \code{netrx_exit} --- функция выгрузки, вызывается при \code{rmmod};
+\item \code{on_entry}, \code{on_exit} --- обработчики точек трассировки, вызываются ядром в контексте softirq;
+\item \code{stats_open}, \code{events_open}, \code{snapshot_release} --- функции открытия и закрытия файлов в \code{/proc}; чтение и позиционирование выполняются функциями \code{seq_read} и \code{seq_lseek}.
+\end{itemize}
+
+Обработчики точек трассировки имеют прототип, определяемый макросом \code{TRACE_EVENT} в \code{include/trace/events/irq.h}: первым аргументом передаются данные, указанные при регистрации, вторым --- номер вида softirq.
+
+% Схемы алгоритмов занимают по странице. Чтобы текст не обрывался перед каждым
+% подразделом в ожидании схемы, сброс рисунков (placeins) здесь отключён:
+% схема ставится на ближайшую страницу после первой ссылки. В конце раздела
+% сброс восстанавливается; оставшиеся схемы выводит \chapter следующего раздела.
+\makeatletter\let\savedfbsecFB\@fb@secFB\let\@fb@secFB\relax\makeatother
+\input{03-design-algorithms}
+
+\section{Структуры данных}
+Для хранения данных разработаны структуры, перечисленные в таблице~\ref{tab:structs}.
+
+\begin{table}[ht]
+\caption{Структуры данных модуля}\label{tab:structs}
+\centering\small
+\begin{tabularx}{\textwidth}{|p{3.8cm}|X|}\hline
+Структура & Назначение\\\hline
+\code{rx_account} & Показатели одного процессора: число начал и завершений, сумма и максимум длительностей, отметка начала, признак активности, счётчики нарушений\\\hline
+\code{rx_event} & Запись журнала: порядковый номер, отметка времени, вид события, длительность\\\hline
+\code{rx_cpu} & Данные процессора: блокировка, \code{rx_account}, кольцевой журнал\\\hline
+\code{rx_snapshot_cpu} & Копия показателей процессора и время копирования\\\hline
+\code{rx_snapshot} & Копия данных всех процессоров для одного открытого файла\\\hline
+\end{tabularx}
+\end{table}
+
+Модуль обращается к следующим структурам ядра:
+\begin{itemize}
+\item \code{struct tracepoint} --- описание точки трассировки; модуль получает указатели на \code{softirq_entry} и \code{softirq_exit} при обходе точек ядра;
+\item \code{raw_spinlock_t} --- блокировка с активным ожиданием, сохраняющая этот режим на ядре реального времени;
+\item \code{struct proc_ops} --- таблица операций файла в \code{/proc};
+\item \code{struct seq_file} --- состояние последовательного вывода, в поле \code{private} которого хранится копия данных.
+\end{itemize}
+
+Виды событий журнала: 1 --- начало, 2 --- принятое завершение, 3 --- завершение без начала, 4 --- отклонённая пара. Размер записи \code{rx_event} на архитектуре x86-64 --- 32 байта, журнал одного процессора занимает 8~КиБ.
+\makeatletter\let\@fb@secFB\savedfbsecFB\makeatother

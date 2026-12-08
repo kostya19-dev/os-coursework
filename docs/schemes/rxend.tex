@@ -1,0 +1,32 @@
+% Схема алгоритма учёта завершения (rx_end).
+\begin{tikzpicture}[node distance=5mm]
+\coordinate (S) at (7,0); \coordinate (R) at (10.6,0);
+\node[term] (s) {Начало};
+\node[dec,below=of s] (d1) {\code{active} == 1?};
+\node[proc,below=of d1] (p1) {\code{active} = 0};
+\node[dec,below=of p1] (d2) {now < \code{start_ns}?};
+\node[proc,below=of d2] (p2) {duration = now − \code{start_ns}};
+\node[dec,below=of p2] (d3) {Переполнится счётчик или сумма?};
+\node[proc,below=of d3] (p3) {\code{completed}++;\\\code{total_ns} += duration};
+\node[dec,below=of p3] (d4) {duration > \code{max_ns}?};
+\node[proc,below=10mm of d4] (p4) {Вернуть 1};
+\node[term,below=8mm of p4] (e) {Конец};
+\node[proc] (a1) at (d1-|S) {\code{orphan_exits}++;\\вернуть 0};
+\node[proc] (a2) at (d2-|S) {\code{rejected}++;\\вернуть −1};
+\node[proc] (a3) at (d3-|S) {\code{rejected}++;\\вернуть −1};
+\node[proc] (a4) at (d4-|S) {\code{max_ns} = duration};
+\fccomment{s}{Учёт завершения \code{rx_end}\\Вход: показатели ЦП, отметка now\\Выход: код возврата, длительность}
+\draw[fl] (s)--(d1) (d1)--(p1) (p1)--(d2) (d2)--(p2) (p2)--(d3) (d3)--(p3)
+ (p3)--(d4) (d4)--(p4) (p4)--(e);
+\node[ys] at (d1.south) {Да}; \node[ys] at (d2.south) {Нет};
+\node[ys] at (d3.south) {Нет}; \node[ys] at (d4.south) {Нет};
+\draw[fl] (d1.east)--node[ye,pos=0]{Нет}(a1.west);
+\draw[fl] (d2.east)--node[ye,pos=0]{Да}(a2.west);
+\draw[fl] (d3.east)--node[ye,pos=0]{Да}(a3.west);
+\draw[fl] (d4.east)--node[ye,pos=0]{Да}(a4.west);
+\coordinate (m1) at ($(d4.south)!0.65!(p4.north)$);
+\draw[fla] (a4.south)|-(m1);
+\coordinate (m2) at ($(p4.south)!0.5!(e.north)$);
+\draw[fl] (a1.east)--(a1.east-|R) (a2.east)--(a2.east-|R) (a3.east)--(a3.east-|R);
+\draw[fla] (a1.east-|R)|-(m2);
+\end{tikzpicture}

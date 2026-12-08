@@ -1,0 +1,33 @@
+% Схема алгоритма обработчика завершения (on_exit).
+\begin{tikzpicture}[node distance=5mm]
+\coordinate (S) at (7,0); \coordinate (Q) at (10.4,0); \coordinate (R) at (11,0);
+\node[term] (s) {Начало};
+\node[dec,below=of s] (d1) {\code{vector} == \code{NET_RX_SOFTIRQ}?};
+\node[dec,below=of d1] (d2) {Учёт разрешён (\code{enabled})?};
+\node[proc,below=of d2] (p1) {dt = 0; now = \code{ktime_get_ns()};\\\code{cpu} = \code{this_cpu_ptr(rx_cpus)}};
+\node[proc,below=of p1] (p2) {Захватить блокировку \code{cpu}, запретив прерывания};
+\node[sub,below=of p2] (p3) {Вызвать \code{rx_end} для данных ЦП,\\сохранить код в \code{result}};
+\node[dec,below=of p3] (d3) {result == 1?};
+\node[dec,below=of d3] (d4) {result == 0?};
+\node[proc,below=of d4] (p4) {\code{kind} = 4\\(отклонённая пара)};
+\node[sub,below=10mm of p4] (p5) {Записать событие:\\\code{record_event(cpu, kind, now, dt)}};
+\node[proc,below=of p5] (p6) {Освободить блокировку, восстановить прерывания};
+\node[term,below=8mm of p6] (e) {Конец};
+\node[proc] (a1) at (d3-|S) {\code{kind} = 2\\(принятое завершение)};
+\node[proc] (a2) at (d4-|S) {\code{kind} = 3\\(завершение без начала)};
+\fccomment{s}{Обработчик точки \code{softirq_exit}\\Вход: номер softirq\\ \code{vector}\\Выход: учтено завершение обработки}
+\draw[fl] (s)--(d1) (d1)--(d2) (d2)--(p1) (p1)--(p2) (p2)--(p3) (p3)--(d3)
+ (d3)--(d4) (d4)--(p4) (p4)--(p5) (p5)--(p6) (p6)--(e);
+\node[ys] at (d1.south) {Да}; \node[ys] at (d2.south) {Да};
+\node[ys] at (d3.south) {Нет}; \node[ys] at (d4.south) {Нет};
+\draw[fl] (d3.east)--node[ye,pos=0]{Да}(a1.west);
+\draw[fl] (d4.east)--node[ye,pos=0]{Да}(a2.west);
+\coordinate (m1) at ($(p4.south)!0.5!(p5.north)$);
+\draw[fl] (a1.east)--(a1.east-|Q);
+\draw[fla] (a1.east-|Q)|-(m1);
+\draw[fl] (a2.south)--(a2.south|-m1);
+\coordinate (m2) at ($(p6.south)!0.5!(e.north)$);
+\draw[fl] (d1.east)--node[ye,pos=0]{Нет}(d1.east-|R)
+ (d2.east)--node[ye,pos=0]{Нет}(d2.east-|R);
+\draw[fla] (d1.east-|R)|-(m2);
+\end{tikzpicture}

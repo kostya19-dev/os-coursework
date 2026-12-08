@@ -1,0 +1,30 @@
+% netrx_init: результат каждого этапа определяет переход к очистке.
+\begin{tikzpicture}[node distance=4mm]
+\node[term] (start) {Начало};
+\fccomment{start}{Вход: параметр \code{record_events}\\Выход: 0 или код ошибки}
+\node[dec,below=of start] (limits) {Допустимы ядро\\и объём журнала?};
+\node[proc,below=of limits] (alloc) {Подготовить данные ЦП,\\блокировки и журналы};
+\node[dec,below=of alloc] (memory) {Данные подготовлены?};
+\node[proc,below=of memory] (find) {Найти точки \code{softirq_exit} и \code{softirq_entry}};
+\node[dec,below=of find] (found) {Обе точки найдены?};
+\node[proc,below=of found] (reg) {Подключить \code{on_exit}, затем \code{on_entry}};
+\node[dec,below=of reg] (hooks) {Оба обработчика подключены?};
+\node[proc,below=of hooks] (procfs) {Создать каталог в \code{/proc} и файлы \code{stats}, \code{events}};
+\node[dec,below=of procfs] (files) {Каталог и файлы созданы?};
+\node[proc,below=of files] (enable) {Разрешить учёт, вернуть 0};
+\node[term,below=8mm of enable] (end) {Конец};
+\node[proc] (cleanup) at ([xshift=7cm]files.center) {Удалить созданные файлы, снять зарегистрированные обработчики};
+\node[proc,below=of cleanup] (error) {Завершить отключение, освободить память и вернуть код ошибки};
+\draw[fl] (start)--(limits) (limits)--(alloc) (alloc)--(memory) (memory)--(find)
+ (find)--(found) (found)--(reg) (reg)--(hooks) (hooks)--(procfs)
+ (procfs)--(files) (files)--(enable) (enable)--(end) (cleanup)--(error);
+\foreach \d in {limits,memory,found,hooks,files}
+ {\node[ys] at (\d.south) {Да}; \node[ye] at (\d.east) {Нет};}
+% Все ошибки проходят по общей ветви. При ранней ошибке ресурсов ещё нет.
+\coordinate (rail) at (limits.east-|cleanup.north);
+\draw[fl] (limits.east)--(rail)--(cleanup.north);
+\foreach \d in {memory,found,hooks} {\draw[fl] (\d.east)--(\d.east-|rail);}
+\draw[fl] (files.east)--(cleanup.west);
+\coordinate (join) at ($(enable.south)!0.65!(end.north)$);
+\draw[fla] (error.south)|-(join);
+\end{tikzpicture}

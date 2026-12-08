@@ -1,0 +1,36 @@
+% Схема алгоритма загрузки модуля (netrx_init), часть 1.
+\begin{tikzpicture}[node distance=4mm]
+\coordinate (S) at (7,0); \coordinate (Q) at (10.4,0); \coordinate (R) at (11,0);
+\node[term] (s) {Начало};
+\node[dec,below=of s] (d1) {Ядро собрано с \code{PREEMPT_RT}?};
+\node[dec,below=of d1] (d2) {\code{record_events} и объём > 32 МиБ?};
+\node[proc,below=of d2] (p1) {\code{result} = 0; выделить данные ЦП (\code{alloc_percpu})};
+\node[dec,below=of p1] (d3) {Память выделена?};
+\node[lbeg,below=of d3] (l1) {Цикл по \code{cpu_id} из возможных ЦП, пока \code{result} == 0};
+\node[proc,below=of l1] (p2) {Инициализировать блокировку ЦП \code{cpu_id}};
+\node[dec,below=of p2] (d4) {Запись разрешена (\code{record_events})?};
+\node[proc,below=of d4] (p3) {Выделить журнал ЦП на 256 записей (\code{kcalloc})};
+\node[dec,below=of p3] (d5) {Журнал выделен?};
+\node[lend,below=10mm of d5] (l2) {Конец цикла по \code{cpu_id}};
+\node[conn,below=of l2] (A) {А};
+\node[conn] (B) at (A-|R) {Б};
+\node[proc] (a1) at (d1-|S) {\code{result} = \code{-EOPNOTSUPP}};
+\node[proc] (a2) at (d2-|S) {\code{result} = \code{-E2BIG}};
+\node[proc] (a3) at (d3-|S) {\code{result} = \code{-ENOMEM}};
+\node[proc] (a4) at (d5-|S) {\code{result} = \code{-ENOMEM}};
+\fccomment{s}{Инициализация учёта \code{netrx_init}\\Вход: параметр \code{record_events}\\Выход: код завершения \code{result}\\(0 --- успех)}
+\draw[fl] (s)--(d1) (d1)--(d2) (d2)--(p1) (p1)--(d3) (d3)--(l1) (l1)--(p2) (p2)--(d4)
+ (d4)--(p3) (p3)--(d5) (d5)--(l2) (l2)--(A);
+\node[ys] at (d1.south) {Нет}; \node[ys] at (d2.south) {Нет}; \node[ys] at (d3.south) {Да};
+\node[ys] at (d4.south) {Да}; \node[ys] at (d5.south) {Да};
+\draw[fl] (d1.east)--node[ye,pos=0]{Да}(a1.west);
+\draw[fl] (d2.east)--node[ye,pos=0]{Да}(a2.west);
+\draw[fl] (d3.east)--node[ye,pos=0]{Нет}(a3.west);
+\draw[fl] (d5.east)--node[ye,pos=0]{Нет}(a4.west);
+\draw[fl] (a1.east)--(a1.east-|R) (a2.east)--(a2.east-|R) (a3.east)--(a3.east-|R);
+\draw[fl] (a1.east-|R)--(B);
+\coordinate (m1) at ($(d5.south)!0.65!(l2.north)$);
+\draw[fl] (d4.east)--node[ye,pos=0]{Нет}(d4.east-|Q);
+\draw[fla] (d4.east-|Q)|-(m1);
+\draw[fl] (a4.south)--(a4.south|-m1);
+\end{tikzpicture}

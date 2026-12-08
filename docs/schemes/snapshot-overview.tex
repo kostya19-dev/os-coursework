@@ -1,0 +1,41 @@
+% snapshot_take: путь статистики и необязательное копирование записей.
+\begin{tikzpicture}[node distance=4mm]
+\node[term] (start) {Начало};
+\fccomment{start}{Вход: признак чтения событий\\Выход: указатель на копию или NULL}
+\node[proc,below=of start] (alloc) {Выделить копию и массив данных процессоров};
+\node[dec,below=of alloc] (ok) {Память выделена?};
+\node[dec,below=of ok] (events) {Читается журнал и запись разрешена?};
+\node[proc,below=of events,xshift=7cm] (buffer) {Выделить массив событий копии};
+\node[dec,below=of buffer] (bufferok) {Массив выделен?};
+\node[lbeg,below=8mm of bufferok,xshift=-7cm] (loop) {Для каждого возможного процессора};
+\node[proc,below=of loop] (copy) {Под блокировкой скопировать\\время и показатели ЦП};
+\node[dec,below=of copy] (need) {Есть массив событий?};
+\node[proc,below=of need] (entries) {Скопировать записи от самой старой к самой новой};
+\node[proc,below=8mm of entries] (unlock) {Освободить блокировку процессора};
+\node[lend,below=of unlock] (done) {Конец цикла по процессорам};
+\node[proc,below=of done] (result) {Вернуть копию};
+\node[term,below=8mm of result] (end) {Конец};
+\node[sub] (free) at ([xshift=7cm]copy.center) {Освободить выделенную память};
+\node[proc,below=of free] (fail) {Вернуть NULL};
+\node[conn,above=5mm of free] (error) {А};
+\node[conn] (error1) at ([xshift=1.2cm]ok.east) {А};
+\node[conn] (error2) at ([xshift=1.2cm]bufferok.east) {А};
+\draw[fl] (start)--(alloc) (alloc)--(ok) (ok)--(events) (buffer)--(bufferok)
+ (loop)--(copy) (copy)--(need) (need)--(entries) (entries)--(unlock)
+ (unlock)--(done) (done)--(result) (result)--(end)
+ (error)--(free) (free)--(fail);
+\coordinate (finish) at ($(result.south)!0.5!(end.north)$);
+\draw[fla] (fail.south)|-(finish);
+\foreach \d in {ok,bufferok,need} {\node[ys] at (\d.south) {Да}; \node[ye] at (\d.east) {Нет};}
+% На ветви «Да» выделяется память под журнал. Ветвь «Нет» идёт вниз.
+\node[ys] at (events.south) {Нет}; \node[ye] at (events.east) {Да};
+\draw[fl] (ok.east)--(error1.west);
+\draw[fl] (events.east)-|(buffer.north);
+\draw[fl] (bufferok.east)--(error2.west);
+\draw[fl] (events.south)--(loop.north);
+\coordinate (join) at ($(loop.north)+(0,4mm)$);
+\draw[fla] (bufferok.south)|-(join);
+\coordinate (join2) at ($(entries.south)!0.5!(unlock.north)$);
+\draw[fl] (need.east)--++(5mm,0) coordinate (skip);
+\draw[fla] (skip)|-(join2);
+\end{tikzpicture}

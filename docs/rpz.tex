@@ -1,0 +1,21 @@
+% Главный файл РПЗ. Собирать из каталога docs или командой make -C docs.
+\documentclass[14pt,a4paper]{extreport}
+\input{preamble}
+\input{metadata}
+
+\begin{document}
+\input{00-title}
+\setcounter{page}{2} % Подписанное задание прилагается отдельно.
+\input{00-abstract}
+\input{00-contents}
+
+\input{01-introduction}
+\input{02-analysis}
+\input{03-design}
+\input{04-implementation}
+\input{05-research}
+\input{06-conclusion}
+\input{07-bibliography}
+\input{08-appendix}
+\label{end:report}
+\end{document}

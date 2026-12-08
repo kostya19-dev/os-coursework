@@ -1,0 +1,38 @@
+\appendix
+\renewcommand{\thechapter}{\Asbuk{chapter}}
+
+\appendixchapter{Руководство пользователя}
+Для сборки необходимы GCC, GNU make и заголовочные файлы работающего ядра. В корневом каталоге проекта выполните команды:
+\begin{Verbatim}[numbers=none,fontsize=\small]
+make
+make test
+sudo insmod kernel/netrx_monitor.ko
+\end{Verbatim}
+
+Для проверки локального обмена запустите приёмник в одном терминале, а передатчик --- в другом. Передатчик отправит 5000 дейтаграмм по 512~байт с паузой 1000~мкс:
+\begin{Verbatim}[numbers=none,fontsize=\small]
+./build/udp_load receive 5001 10
+\end{Verbatim}
+\begin{Verbatim}[numbers=none,fontsize=\small]
+./build/udp_load send 127.0.0.1 5001 5000 512 1000
+\end{Verbatim}
+
+Для просмотра статистики по процессорам и последних событий, затем выгрузки модуля выполните:
+\begin{Verbatim}[numbers=none,fontsize=\small]
+./build/netrxctl
+sudo head /proc/netrx_monitor/events
+sudo rmmod netrx_monitor
+\end{Verbatim}
+
+Для сбора статистики с отключённой записью событий при загрузке укажите параметр \code{record_events=0}. Исходные тексты модуля и функций учёта приведены в приложении~Б.
+
+\appendixchapter{Исходные тексты}
+\begin{longlisting}{Функции учёта (\code{include/rx_account.h})}{lst:a-account}
+\VerbatimInput{listings/rx_account.h}
+\end{longlisting}
+
+В тексте модуля \code{NET_RX_SOFTIRQ} обозначает наблюдаемый вид softirq. Константа \code{RX_EVENTS} равна 256 и задаёт число записей журнала на процессор. В функции \code{netrx_init} по ней проверяется объём памяти и выделяется массив записей \code{rx_event}.
+
+\begin{longlisting}{Загружаемый модуль ядра (\code{kernel/netrx_monitor.c})}{lst:a-module}
+\VerbatimInput{listings/netrx_monitor.c}
+\end{longlisting}

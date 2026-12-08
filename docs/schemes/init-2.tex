@@ -1,0 +1,42 @@
+% Схема алгоритма загрузки модуля (netrx_init), часть 2.
+\begin{tikzpicture}[node distance=4mm]
+\coordinate (S) at (7,0); \coordinate (Q) at (10.4,0); \coordinate (R) at (11,0);
+\node[conn] (A) {А};
+\node[dec,below=of A] (d6) {\code{result} == 0?};
+\node[proc,below=of d6] (p4) {Найти точки трассировки \code{softirq_entry} и \code{softirq_exit}};
+\node[dec,below=of p4] (d7) {Обе точки найдены?};
+\node[proc,below=of d7] (p5) {Подключить \code{on_exit} к \code{softirq_exit}, код возврата в \code{result}};
+\node[dec,below=of p5] (d8) {\code{result} == 0?};
+\node[proc,below=of d8] (p6) {Подключить \code{on_entry} к \code{softirq_entry}, код возврата в \code{result}};
+\node[dec,below=of p6] (d9) {\code{result} == 0?};
+\node[proc,below=of d9] (p7) {Создать \code{/proc/netrx_monitor}\\с файлами \code{stats} и \code{events}};
+\node[dec,below=of p7] (d10) {Каталог и файлы созданы?};
+\node[proc,below=of d10] (p8) {Разрешить учёт (\code{enabled} = true)};
+\node[proc] (a5) at (d7-|S) {\code{result} = \code{-ENOENT}};
+\node[proc] (a6) at (d10-|S) {Удалить каталог; отключить \code{on_entry}; \code{result} = \code{-ENOMEM}};
+\node[proc,below=7mm of a6] (a7) {Отключить \code{on_exit}; дождаться завершения обработчиков};
+\node[sub,below=7mm of a7] (a8) {Освободить данные ЦП и журналы};
+\coordinate (m3) at ($(a8.south)+(0,-5mm)$);
+\coordinate (m4) at (p8|-m3);
+\node[term,below=4mm of m4] (e) {Конец};
+\coordinate (m5) at ($(p8.south)!0.5!(m4)$);
+\node[conn] (B) at ($(m5)+(-4.2,0)$) {Б};
+\draw[fl] (A)--(d6) (d6)--(p4) (p4)--(d7) (d7)--(p5) (p5)--(d8) (d8)--(p6) (p6)--(d9)
+ (d9)--(p7) (p7)--(d10) (d10)--(p8) (p8)--(e) (a6)--(a7) (a7)--(a8);
+\node[ys] at (d6.south) {Да}; \node[ys] at (d7.south) {Да}; \node[ys] at (d8.south) {Да};
+\node[ys] at (d9.south) {Да}; \node[ys] at (d10.south) {Да};
+\draw[fl] (d7.east)--node[ye,pos=0]{Нет}(a5.west);
+\draw[fl] (d10.east)--node[ye,pos=0]{Нет}(a6.west);
+% Ошибка подключения on_entry: отключить on_exit и освободить память.
+\coordinate (m1) at ($(a6.south)!0.5!(a7.north)$);
+\draw[fl] (d9.east)--node[ye,pos=0]{Нет}(d9.east-|Q);
+\draw[fla] (d9.east-|Q)|-(m1);
+% Ошибки до подключения обработчиков: только освободить память.
+\coordinate (m2) at ($(a7.south)!0.5!(a8.north)$);
+\draw[fl] (d6.east)--node[ye,pos=0]{Нет}(d6.east-|R)
+ (d8.east)--node[ye,pos=0]{Нет}(d8.east-|R) (a5.east)--(a5.east-|R);
+\draw[fla] (d6.east-|R)|-(m2);
+\draw[fl] (a8.south)--(m3);
+\draw[fla] (m3)--(m4);
+\draw[fl] (B)--(m5);
+\end{tikzpicture}

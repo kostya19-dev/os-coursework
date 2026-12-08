@@ -1,0 +1,32 @@
+% Схема алгоритма создания копии данных (snapshot_take), часть 2.
+\begin{tikzpicture}[node distance=3.5mm]
+\coordinate (S) at (7,0); \coordinate (Q) at (3.6,0);
+\node[conn] (A) {А};
+\node[lbeg,below=of A] (l1) {Цикл по \code{cpu_id} из возможных ЦП};
+\node[proc,below=of l1] (p1) {\code{copy} = \code{&cpus[index]};\\\code{copy->cpu} = \code{cpu_id}};
+\node[proc,below=of p1] (p2) {Захватить блокировку ЦП \code{cpu_id}, запретив прерывания};
+\node[proc,below=of p2] (p3) {Записать в \code{copy} текущее время, показатели, \code{overwritten}, \code{used}};
+\node[dec,below=of p3] (d1) {Массив событий выделен?};
+\node[proc,below=of d1] (p4) {\code{oldest} =\\(\code{head} + 256 − \code{used}) \% 256};
+\node[lbeg,below=of p4] (l3) {Цикл по i от 0 до \code{used} − 1};
+\node[proc,below=of l3] (p5) {Скопировать в копию запись\\\code{events[(oldest + i)} \% \code{256]}};
+\node[lend,below=of p5] (l4) {Конец цикла по i};
+\node[proc,below=8mm of l4] (p6) {Освободить блокировку, восстановить прерывания};
+\node[proc,below=of p6] (p7) {\code{index}++};
+\node[lend,below=of p7] (l2) {Конец цикла по \code{cpu_id}};
+\node[sub] (f) at (l2-|S) {Освободить копию (\code{snapshot_free});\\\code{snapshot} = NULL};
+\node[conn,above=5mm of f] (B) {Б};
+\coordinate (m4) at ($(l2.south)+(0,-4mm)$);
+\coordinate (m3) at ($(l2.south)+(0,-9mm)$);
+\coordinate (m2) at (f|-m3);
+\node[term,below=3.5mm of m3] (e) {Конец};
+\node[conn] (V) at ($(m4)+(-4.2,0)$) {В};
+\draw[fl] (A)--(l1) (l1)--(p1) (p1)--(p2) (p2)--(p3) (p3)--(d1) (d1)--(p4) (p4)--(l3)
+ (l3)--(p5) (p5)--(l4) (l4)--(p6) (p6)--(p7) (p7)--(l2) (l2)--(e) (B)--(f) (f.south)--(m2);
+\node[ys] at (d1.south) {Да};
+\coordinate (m1) at ($(l4.south)!0.6!(p6.north)$);
+\draw[fl] (d1.east)--node[ye,pos=0]{Нет}(d1.east-|Q);
+\draw[fla] (d1.east-|Q)|-(m1);
+\draw[fla] (m2)--(m3);
+\draw[fl] (V)--(m4);
+\end{tikzpicture}

@@ -1,0 +1,211 @@
+\chapter{Технологический раздел}
+\section{Выбор языка и среды программирования}
+Для реализации модуля выбран язык C. Ядро Linux написано на C, поэтому модуль может непосредственно вызывать функции точек трассировки, данных процессоров и файловой системы \code{/proc}. Программы пользовательского режима \code{netrxctl} и \code{udp_load} также написаны на C (стандарт C11) и вызывают только функции стандартной библиотеки и интерфейса сокетов POSIX.
+
+Компилятор --- GCC 13.3.0. Модуль собирается системой сборки ядра Kbuild, которая применяет параметры компиляции и конфигурацию целевого ядра~\cite{kbuild}. Пользовательские программы собираются с ключами \code{-Wall -Wextra -Wpedantic -Werror}. Сборку запускает утилита GNU make.
+
+Модуль собирался и испытывался в Kubuntu 24.04.4 LTS с ядром Linux 7.0.0-42-generic в виртуальной машине VirtualBox.
+
+\section{Структуры данных}
+Структура учёта одного процессора (\ref{lst:account}) вынесена в заголовочный файл \code{include/rx_account.h}, который подключается и модулем, и тестовой программой пользовательского режима. Тип \code{rx_u64} в ядре определяется как \code{u64}, в пользовательском режиме --- как \code{uint64_t}.
+
+\begin{codelisting}{Структура учёта процессора}{lst:account}
+\begin{Verbatim}
+struct rx_account {
+    rx_u64 entries, completed, total_ns, max_ns;
+    rx_u64 orphan_exits, repeated_entries, rejected;
+    rx_u64 start_ns;
+    unsigned int active;
+};
+\end{Verbatim}
+\end{codelisting}
+
+Поля \code{entries} и \code{completed} --- число начал и принятых завершений, \code{total_ns} и \code{max_ns} --- сумма и максимум длительностей, \code{start_ns} --- отметка последнего начала, \code{active} --- признак незавершённой пары. Поля \code{orphan_exits}, \code{repeated_entries} и \code{rejected} --- счётчики завершений без начала, повторных начал и отклонённых пар.
+
+Константа \code{RX_EVENTS} задаёт ёмкость журнала одного процессора --- 256 записей. Структура \code{rx_event} хранит запись наблюдения: время, порядковый номер, вид события и длительность. Функции \code{on_entry} и \code{on_exit} отбирают наблюдаемый вид softirq по константе ядра \code{NET_RX_SOFTIRQ}.
+
+Структуры журнала и данных процессора приведены ниже (\ref{lst:cpu}). Переменная \code{rx_cpus} выделяется функцией \code{alloc_percpu}, поэтому у каждого процессора свой экземпляр \code{struct rx_cpu}.
+
+\begin{codelisting}{Структуры журнала и данных процессора}{lst:cpu}
+\begin{Verbatim}
+#define RX_EVENTS 256U
+struct rx_event {
+    u64 sequence, time_ns, duration_ns;
+    unsigned int kind; /* 1: начало; 2: конец; 3: непарный; 4: отклонённый */
+};
+struct rx_cpu {
+    raw_spinlock_t lock;
+    struct rx_account account;
+    struct rx_event *events;
+    u64 event_sequence, overwritten;
+    unsigned int head, used;
+};
+static struct rx_cpu __percpu *rx_cpus;
+\end{Verbatim}
+\end{codelisting}
+
+\section{Обработчики точек трассировки}
+Функции \code{on_entry} и \code{on_exit} регистрируют вход в обработчик softirq \code{NET_RX_SOFTIRQ} и выход из него. Условие \code{vector != NET_RX_SOFTIRQ} исключает остальные виды softirq из учёта.
+
+Обработчик начала приведён ниже (\ref{lst:entry}). Проверка номера softirq выполняется первой, поэтому для остальных softirq обработчик завершается без обращения к памяти модуля. Флаг \code{enabled} читается с семантикой захвата (\code{smp_load_acquire}), чтобы обработчик не начал работу до завершения инициализации.
+
+\begin{codelisting}{Обработчик начала}{lst:entry}
+\begin{Verbatim}
+static void on_entry(void *unused, unsigned int vector)
+{
+    struct rx_cpu *cpu;
+    unsigned long flags;
+    u64 now;
+    if (vector != NET_RX_SOFTIRQ || !smp_load_acquire(&enabled))
+        return;
+    now = ktime_get_ns();
+    cpu = this_cpu_ptr(rx_cpus);
+    raw_spin_lock_irqsave(&cpu->lock, flags);
+    rx_begin(&cpu->account, now);
+    record_event(cpu, 1, now, 0);
+    raw_spin_unlock_irqrestore(&cpu->lock, flags);
+}
+\end{Verbatim}
+\end{codelisting}
+
+Обработчик завершения (\ref{lst:exit}) получает время до захвата блокировки, чтобы сократить влияние измерений на регистрируемую длительность. Код результата функции \code{rx_end} определяет вид записи журнала.
+
+\begin{codelisting}{Обработчик завершения}{lst:exit}
+\begin{Verbatim}
+static void on_exit(void *unused, unsigned int vector)
+{
+    struct rx_cpu *cpu;
+    unsigned long flags;
+    rx_u64 dt = 0;
+    u64 now;
+    int result;
+    if (vector != NET_RX_SOFTIRQ || !smp_load_acquire(&enabled))
+        return;
+    now = ktime_get_ns();
+    cpu = this_cpu_ptr(rx_cpus);
+    raw_spin_lock_irqsave(&cpu->lock, flags);
+    result = rx_end(&cpu->account, now, &dt);
+    record_event(cpu, result == 1 ? 2 : result == 0 ? 3 : 4, now, dt);
+    raw_spin_unlock_irqrestore(&cpu->lock, flags);
+}
+\end{Verbatim}
+\end{codelisting}
+
+Расчёт длительности и обновление показателей выполняет функция \code{rx_end} (\ref{lst:rxend}). При отметке завершения меньше отметки начала или при переполнении суммы пара отклоняется и в статистику не входит.
+
+\begin{codelisting}{Функция расчёта показателей}{lst:rxend}
+\begin{Verbatim}
+static inline int rx_end(struct rx_account *a, rx_u64 now, rx_u64 *duration)
+{
+    if (!a->active) {
+        rx_increment(&a->orphan_exits);
+        return 0;
+    }
+    a->active = 0;
+    if (now < a->start_ns) {
+        rx_increment(&a->rejected);
+        return -1;
+    }
+    *duration = now - a->start_ns;
+    if (a->completed == RX_U64_MAX ||
+        *duration > RX_U64_MAX - a->total_ns) {
+        rx_increment(&a->rejected);
+        return -1;
+    }
+    ++a->completed;
+    a->total_ns += *duration;
+    if (*duration > a->max_ns)
+        a->max_ns = *duration;
+    return 1;
+}
+\end{Verbatim}
+\end{codelisting}
+
+\section{Регистрация обработчиков}
+Объекты точек трассировки \code{__tracepoint_softirq_entry} и \code{__tracepoint_softirq_exit} не экспортируются ядром для модулей. Поэтому модуль находит их по имени при обходе всех точек ядра экспортируемой функцией \code{for_each_kernel_tracepoint} (\ref{lst:find}).
+
+\begin{codelisting}{Поиск точек трассировки и регистрация обработчиков}{lst:find}
+\begin{Verbatim}
+static void find_tracepoints(struct tracepoint *tp, void *unused)
+{
+    if (!strcmp(tp->name, "softirq_entry"))
+        tp_entry = tp;
+    else if (!strcmp(tp->name, "softirq_exit"))
+        tp_exit = tp;
+}
+...
+for_each_kernel_tracepoint(find_tracepoints, NULL);
+if (!tp_entry || !tp_exit) {
+    result = -ENOENT;
+    goto free_storage;
+}
+result = tracepoint_probe_register(tp_exit, on_exit, NULL);
+if (result)
+    goto free_storage;
+result = tracepoint_probe_register(tp_entry, on_entry, NULL);
+if (result)
+    goto unregister_exit;
+\end{Verbatim}
+\end{codelisting}
+
+Обработчик завершения регистрируется первым. После регистрации обоих обработчиков и создания файлов устанавливается признак разрешения учёта \code{enabled}. Функция выгрузки приведена ниже (\ref{lst:exitmod}).
+
+\begin{codelisting}{Функция выгрузки модуля}{lst:exitmod}
+\begin{Verbatim}
+static void __exit netrx_exit(void)
+{
+    smp_store_release(&enabled, false);
+    tracepoint_probe_unregister(tp_entry, on_entry, NULL);
+    tracepoint_probe_unregister(tp_exit, on_exit, NULL);
+    tracepoint_synchronize_unregister();
+    proc_remove(rx_dir);
+    storage_free();
+    pr_info("netrx_monitor: наблюдение выключено\n");
+}
+\end{Verbatim}
+\end{codelisting}
+
+\section{Интерфейс файловой системы \code{/proc}}
+Каталог создаётся функцией \code{proc_mkdir}, файлы --- функцией \code{proc_create} с таблицей операций \code{struct proc_ops}: открытие --- \code{stats_open} или \code{events_open}, чтение и позиционирование --- \code{seq_read} и \code{seq_lseek}, закрытие --- \code{snapshot_release} (\code{kernel/netrx_monitor.c}). Файл \code{stats} доступен для чтения всем пользователям (права 0444), \code{events} --- только администратору (0400). Запись в файлы не поддерживается; сброс статистики выполняется повторной загрузкой модуля.
+
+Формат файла \code{stats}: первая строка --- заголовок с версией формата \code{netrx_stats_v1} и именами полей, далее по строке на каждый процессор. Поля строки перечислены в таблице~\ref{tab:fields}.
+
+\begin{table}[ht]
+\caption{Поля строки статистики}\label{tab:fields}
+\centering\small
+\begin{tabularx}{\textwidth}{|p{4.1cm}|X|}\hline
+Поле & Содержание\\\hline
+\code{cpu} & Номер логического процессора\\\hline
+\code{snapshot_ns} & Время копирования данных процессора\\\hline
+\code{entries}, \code{completed} & Число начал и принятых завершений\\\hline
+\code{total_ns}, \code{max_ns}, \code{avg_ns} & Сумма, максимум и среднее длительностей, нс\\\hline
+\code{orphan_exits} & Завершения без начала\\\hline
+\code{repeated_entries} & Повторные начала\\\hline
+\code{rejected} & Отклонённые пары\\\hline
+\code{active} & Признак незавершённой пары\\\hline
+\code{overwritten} & Число вытесненных записей журнала\\\hline
+\end{tabularx}
+\end{table}
+
+\section{Программы пользовательского режима}
+Программа \code{netrxctl} читает файл \code{/proc/netrx_monitor/stats} или сохранённую копию, указанную аргументом. Она проверяет заголовок, число полей и соотношения показателей ($N_c\leq$ числа начал, $\overline d_c = \lfloor S_c/N_c\rfloor$, $M_c\leq S_c$) и выводит таблицу по процессорам. Общее среднее вычисляется как отношение суммы $S_c$ к сумме $N_c$ по всем процессорам.
+
+Программа \code{udp_load} в режиме \code{send} передаёт заданное число дейтаграмм заданного размера с паузой между ними, в режиме \code{receive} принимает дейтаграммы по заданному адресу в течение заданного времени или до получения сигнала \code{SIGTERM}. Обе программы выводят число дейтаграмм, байтов и время работы.
+
+\section{Сборка}
+Make-файл модуля приведён ниже (\ref{lst:kmake}). Переменная \code{obj-m} указывает Kbuild собрать \code{netrx_monitor.ko} из \code{netrx_monitor.c}, переменная \code{KDIR} --- каталог сборки работающего ядра.
+
+\begin{codelisting}{Make-файл модуля}{lst:kmake}
+\begin{Verbatim}
+obj-m := netrx_monitor.o
+ccflags-y += -I$(src)/../include
+KDIR ?= /lib/modules/$(shell uname -r)/build
+.PHONY: all clean
+all:
+	$(MAKE) -C $(KDIR) M=$(CURDIR) modules
+clean:
+	$(MAKE) -C $(KDIR) M=$(CURDIR) clean
+\end{Verbatim}
+\end{codelisting}
+
+Корневой make-файл собирает пользовательские программы, модуль и тестовые программы. Цель \code{make test} запускает проверку функций учёта на заданных последовательностях отметок и проверку программы \code{netrxctl} на подготовленных файлах.

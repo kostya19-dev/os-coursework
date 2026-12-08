@@ -1,0 +1,58 @@
+% Титульный лист РПЗ к курсовой работе по форме МГТУ им. Н. Э. Баумана.
+% Разметка шапки и полей подписей адаптирована из класса bmstu
+% (М. Р. Новиков, https://github.com/Orianti/bmstu-latex-class, LPPL 1.3);
+% «бюджетное» заменено на «автономное». Герб — images/bmstu-logo.pdf из того же проекта.
+\newcommand{\signfield}[3]{% #1 — ширина, #2 — текст на линии, #3 — подпись под линией
+ \begin{minipage}[t]{#1}\centering
+ \uline{\hfill#2\hfill\mbox{}}\\[-1.5mm]{\scriptsize(#3)}\end{minipage}}
+\begin{titlepage}
+\begin{singlespace}
+\noindent\begin{minipage}[c]{0.15\textwidth}
+ \includegraphics[width=\linewidth]{bmstu-logo}
+\end{minipage}%
+\begin{minipage}[c]{0.85\textwidth}\centering\small\bfseries
+ Министерство науки и высшего образования Российской Федерации\\
+ Федеральное государственное автономное образовательное учреждение\\
+ высшего образования\\
+ «Московский государственный технический университет\\
+ имени Н.~Э.~Баумана\\
+ (национальный исследовательский университет)»\\
+ (МГТУ им. Н.~Э.~Баумана)
+\end{minipage}
+
+\vspace{2mm}
+\noindent\rule{\textwidth}{1.2mm}\\[-6.6mm]
+\noindent\rule{\textwidth}{0.3mm}
+
+\vspace{4mm}
+\noindent{\small ФАКУЛЬТЕТ\ \uline{«Информатика и системы управления»\hfill\mbox{}}}\\[4mm]
+\noindent{\small КАФЕДРА\ \uline{«Программное обеспечение ЭВМ и информационные технологии»\hfill\mbox{}}}
+\end{singlespace}
+
+\vspace{22mm}
+\begin{center}
+{\Large\bfseries РАСЧЁТНО-ПОЯСНИТЕЛЬНАЯ ЗАПИСКА}\\[5mm]
+{\large\itshape К КУРСОВОЙ РАБОТЕ}\\[5mm]
+{\large\itshape НА ТЕМУ:}\\[3mm]
+\begin{minipage}{0.92\textwidth}\centering\large\itshape
+\begin{onehalfspace}
+«\worktitle»
+\end{onehalfspace}
+\end{minipage}
+\end{center}
+
+\vfill
+\begin{singlespace}\small
+\noindent\begin{tabular}{@{}p{0.44\textwidth}@{}p{0.24\textwidth}@{}p{0.32\textwidth}@{}}
+Студент\ \signfield{2.6cm}{\studentgroup}{Группа} &
+\signfield{0.22\textwidth}{}{Подпись, дата} &
+\hfill\signfield{0.28\textwidth}{\studentshort}{И.~О.~Фамилия}\\[10mm]
+Руководитель курсовой работы &
+\signfield{0.22\textwidth}{}{Подпись, дата} &
+\hfill\signfield{0.28\textwidth}{\supervisorshort}{И.~О.~Фамилия}\\
+\end{tabular}
+\end{singlespace}
+
+\vspace{22mm}
+\begin{center}\itshape\workyear~г.\end{center}
+\end{titlepage}

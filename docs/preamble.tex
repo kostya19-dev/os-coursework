@@ -1,0 +1,179 @@
+% Сборка: XeLaTeX (make -C docs). Шрифт — Times New Roman, как в отчётах ИУ7;
+% при его отсутствии используется метрически совместимый Liberation Serif.
+\usepackage{fontspec}
+\usepackage[russian]{babel}
+% Замены TeX («---» -> тире, " -> ”) только для текстовых шрифтов: в
+% моноширинном шрифте листингов кавычки и дефисы должны остаться как в коде.
+\defaultfontfeatures[\rmfamily,\sffamily]{Ligatures=TeX}
+\newcommand{\winfonts}{/mnt/c/Windows/Fonts/}
+\IfFontExistsTF{Times New Roman}{\setmainfont{Times New Roman}}{%
+ \IfFileExists{\winfonts times.ttf}{%
+  \setmainfont{times}[Path=\winfonts,Extension=.ttf,UprightFont=*,
+   BoldFont=*bd,ItalicFont=*i,BoldItalicFont=*bi]}{%
+  \setmainfont{Liberation Serif}}}
+\IfFontExistsTF{Liberation Mono}{\setmonofont{Liberation Mono}[Scale=MatchLowercase]}{%
+ \IfFontExistsTF{Courier New}{\setmonofont{Courier New}[Scale=MatchLowercase]}{%
+  \setmonofont{DejaVu Sans Mono}[Scale=MatchLowercase]}}
+% Длинные имена (kstat_incr_softirqs_this_cpu, /proc/netrx_monitor) могут
+% переноситься после «_» и «/» без знака переноса.
+\XeTeXinterchartokenstate=1
+\newXeTeXintercharclass\breakafterclass
+\XeTeXcharclass`\_=\breakafterclass
+\XeTeXcharclass`\/=\breakafterclass
+\XeTeXinterchartoks\breakafterclass 0={\penalty100\relax}
+
+\usepackage[left=30mm,right=10mm,top=20mm,bottom=20mm]{geometry}
+\usepackage{amsmath,amssymb,array,longtable,booktabs,tabularx,multirow}
+\usepackage{graphicx}
+\graphicspath{{images/}}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,shapes.misc,calc}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage{setspace,indentfirst,titlesec,caption,subcaption,float,enumitem}
+\usepackage[section]{placeins} % рисунки и таблицы не уходят в следующий подраздел
+\usepackage[titles]{tocloft}
+\usepackage{fvextra}
+\usepackage[normalem]{ulem}
+\usepackage[hidelinks]{hyperref}
+
+\onehalfspacing
+\setlength{\parindent}{1.25cm}
+\setlength{\parskip}{0pt}
+\setlength{\emergencystretch}{3em}
+\frenchspacing
+
+% Заголовки: номер раздела без слова «Глава», каждый раздел с новой страницы.
+\titleformat{\chapter}[block]{\normalfont\bfseries\large}{\thechapter}{0.6em}{}
+\titlespacing*{\chapter}{\parindent}{0pt}{18pt}
+% Ненумерованные заголовки (РЕФЕРАТ, СОДЕРЖАНИЕ, ВВЕДЕНИЕ и т. д.) — по центру.
+\titleformat{name=\chapter,numberless}[block]{\normalfont\bfseries\large\filcenter}{}{0pt}{}
+\titlespacing*{name=\chapter,numberless}{0pt}{0pt}{18pt}
+\titleformat{\section}{\normalfont\bfseries}{\thesection}{0.6em}{}
+\titlespacing*{\section}{\parindent}{14pt}{8pt}
+\titleformat{\subsection}{\normalfont\bfseries}{\thesubsection}{0.6em}{}
+\titlespacing*{\subsection}{\parindent}{12pt}{6pt}
+
+% Содержание: точки-заполнители и для разделов первого уровня; пункты
+% третьего уровня (1.4.1 и т. д.) в содержание не выносятся, чтобы оно
+% занимало одну страницу.
+\setcounter{tocdepth}{1}
+\renewcommand{\cftchapleader}{\cftdotfill{\cftdotsep}}
+\renewcommand{\cftchapfont}{\bfseries}
+\renewcommand{\cftchappagefont}{\bfseries}
+\setlength{\cftbeforechapskip}{2pt}
+
+% Подписи: «Рисунок 2.1 — ...», «Таблица 4.1 — ...», «Листинг 3.1 — ...».
+\DeclareCaptionLabelSeparator{gostdash}{~---~}
+\captionsetup{labelsep=gostdash,justification=centering,singlelinecheck=false}
+\captionsetup[table]{justification=raggedright,singlelinecheck=false,skip=4pt}
+\renewcommand{\thesubfigure}{\asbuk{subfigure})}
+\DeclareCaptionType[fileext=lol]{listing}[Листинг][Список листингов]
+\captionsetup[listing]{hypcap=false,justification=centering,position=bottom,skip=4pt,font=small}
+\addto\captionsrussian{%
+ \renewcommand{\figurename}{Рисунок}%
+ \renewcommand{\tablename}{Таблица}%
+ \renewcommand{\contentsname}{СОДЕРЖАНИЕ}%
+ \renewcommand{\bibname}{СПИСОК ИСПОЛЬЗОВАННЫХ ИСТОЧНИКОВ}}
+
+% Нумерованные перечни: «1) ...», маркированные: «— ...».
+\setlist[enumerate]{label=\arabic*),leftmargin=*,labelindent=\parindent,itemsep=0pt,topsep=2pt}
+\setlist[itemize]{label=---,leftmargin=*,labelindent=\parindent,itemsep=0pt,topsep=2pt}
+
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\unchapter}[1]{\chapter*{#1}\addcontentsline{toc}{chapter}{#1}}
+% Номера источников в виде «1.», как в ГОСТ 7.32.
+\makeatletter\renewcommand{\@biblabel}[1]{#1.}\makeatother
+\newcommand{\conclusionhead}{\subsection*{Вывод}}
+\counterwithin{listing}{chapter}
+% Приложение: «ПРИЛОЖЕНИЕ А» и, если задано, название под ним.
+\newcommand{\appendixchapter}[1]{\clearpage\refstepcounter{chapter}%
+ \addcontentsline{toc}{chapter}{ПРИЛОЖЕНИЕ \thechapter}%
+ \begin{center}\bfseries\large ПРИЛОЖЕНИЕ \thechapter
+ \if\relax\detokenize{#1}\relax\else\\[2mm]#1\fi\end{center}\vspace{6mm}}
+
+% Листинги: код в рамке, длинные строки переносятся; подпись под кодом
+% уменьшенным шрифтом, как подпись рисунка по ГОСТ.
+\fvset{fontsize=\small,breaklines=true,breakanywhere=false,tabsize=4,
+       frame=single,framesep=2mm,baselinestretch=1}
+% Короткий листинг в тексте: код и подпись не разрываются между страницами.
+\NewDocumentEnvironment{codelisting}{mm}{\par\medskip\noindent\begin{minipage}{\linewidth}%
+ \begin{singlespace}}%
+ {\vspace{-\topsep}\vspace{-\partopsep}\captionof{listing}{#1}\label{#2}%
+ \end{singlespace}\end{minipage}\par\medskip}
+% Длинный листинг приложения: код переносится на следующие страницы, подпись в конце.
+\NewDocumentEnvironment{longlisting}{mm}{\par\begin{singlespace}%
+ \fvset{fontsize=\footnotesize}}%
+ {\nopagebreak\vspace{-\topsep}\vspace{-\partopsep}\nopagebreak
+ \captionof{listing}{#1}\label{#2}\end{singlespace}\par\bigskip}
+
+% Схемы алгоритмов по ГОСТ 19.701-90 в том же виде, что схемы yEd в отчётах
+% по лабораторным: рубленый шрифт, тонкие линии, символы одного типа имеют
+% одинаковый размер (ширина 6 см, высота 1,2 см, решение --- 1,5 см).
+% Линии потока идут сверху вниз и слева направо без стрелок; стрелка ставится
+% только при движении справа налево. Выход «Да»/«Нет» --- вниз или вправо.
+\IfFontExistsTF{Arial}{\newfontfamily\schemefont{Arial}[Ligatures=TeX]}{%
+ \IfFileExists{\winfonts arial.ttf}{%
+  \newfontfamily\schemefont{arial}[Path=\winfonts,Extension=.ttf,UprightFont=*,
+   BoldFont=*bd,ItalicFont=*i,BoldItalicFont=*bi,Ligatures=TeX]}{%
+  \newfontfamily\schemefont{Liberation Sans}[Ligatures=TeX]}}
+% Внутри блоков: без переносов, имена тем же шрифтом, формулы не растягиваются.
+\newcommand{\nohyphens}{\hyphenpenalty=10000 \exhyphenpenalty=10000
+ \XeTeXinterchartokenstate=0 \thickmuskip=5mu \medmuskip=4mu \thinmuskip=3mu }
+\newcommand{\fcfont}{\schemefont\fontsize{10}{12}\selectfont
+ \renewcommand{\code}[1]{\detokenize{##1}}}
+\newcommand{\fcdecfont}{\schemefont\fontsize{9}{11}\selectfont
+ \renewcommand{\code}[1]{\detokenize{##1}}}
+\newcommand{\fccomfont}{\schemefont\fontsize{9.5}{11}\selectfont
+ \renewcommand{\code}[1]{\detokenize{##1}}}
+\newcommand{\fcdraw}[1]{\pgfextra{\let\fcn\tikzlastnode
+ \draw[line width=0.6pt] #1;}}
+\tikzset{
+ every node/.append style={execute at begin node=\nohyphens},
+ fc/.style={align=center,font=\fcfont,inner sep=1mm,
+  minimum width=6cm,minimum height=1.2cm,text width=5.6cm},
+ proc/.style={fc,draw,line width=0.6pt,rectangle},
+ term/.style={fc,draw,line width=0.6pt,rectangle,rounded corners=6mm},
+ sub/.style={proc,text width=4.8cm,
+  append after command={\fcdraw{([xshift=4mm]\fcn.north west)--([xshift=4mm]\fcn.south west)
+   ([xshift=-4mm]\fcn.north east)--([xshift=-4mm]\fcn.south east)}}},
+ % В ромбе текст уже и мельче: две строки по 3 см целиком внутри фигуры.
+ dec/.style={fc,minimum height=1.5cm,text width=3cm,font=\fcdecfont,
+  append after command={\fcdraw{(\fcn.north)--(\fcn.east)--(\fcn.south)--(\fcn.west)--cycle}}},
+ lbeg/.style={fc,text width=5cm,
+  append after command={\fcdraw{([xshift=3mm]\fcn.north west)--([xshift=-3mm]\fcn.north east)
+   --([yshift=-3mm]\fcn.north east)--(\fcn.south east)--(\fcn.south west)
+   --([yshift=-3mm]\fcn.north west)--cycle}}},
+ lend/.style={fc,text width=5cm,
+  append after command={\fcdraw{(\fcn.north west)--(\fcn.north east)
+   --([yshift=3mm]\fcn.south east)--([xshift=-3mm]\fcn.south east)
+   --([xshift=3mm]\fcn.south west)--([yshift=3mm]\fcn.south west)--cycle}}},
+ conn/.style={draw,line width=0.6pt,circle,minimum size=8mm,inner sep=0pt,font=\fcfont},
+ com/.style={align=left,font=\fccomfont,inner sep=1mm,anchor=west},
+ yes/.style={font=\fccomfont,inner sep=1.5pt},
+ % Подписи выходов решения: ys --- у нижней вершины, ye --- у правой.
+ ys/.style={yes,anchor=north west,xshift=0.3mm},
+ ye/.style={yes,anchor=south west,xshift=0.5mm},
+ fl/.style={line width=0.6pt},
+ fla/.style={line width=0.6pt,-{Latex[length=2.2mm,width=1.6mm]}},
+ % Старые имена стилей, используемые в структурных рисунках.
+ line/.style={thick},
+ arr/.style={-{Stealth[length=2.2mm]},thick},
+ process/.style={draw,thick,rectangle,align=center,font=\small,text width=7cm,minimum height=10mm},
+ block/.style={draw,thick,rectangle,align=center,minimum height=2cm,font=\small}}
+% Комментарий по ГОСТ 19.701-90: пунктирная линия к квадратной скобке.
+% \fccomment[расстояние]{узел}{текст}
+\newcommand{\fccomment}[3][1cm]{%
+ \node[com] (#2com) at ([xshift=#1+3mm]#2.east) {#3};
+ \draw[fl] ([xshift=2mm]#2com.north west)--([xshift=-1mm]#2com.north west)
+  --([xshift=-1mm]#2com.south west)--([xshift=2mm]#2com.south west);
+ \draw[fl,dash pattern=on 2mm off 1mm] (#2.east)--([xshift=-1mm]#2com.west);}
+
+% Графики: сетка и маркеры, как в отчётах по лабораторным работам.
+% Десятичная запятая во всех числах графиков, включая подписи над столбцами.
+\pgfkeys{/pgf/number format/.cd,use comma,1000 sep={\,}}
+\pgfplotsset{every axis/.append style={grid=major,font=\small,
+ tick label style={/pgf/number format/use comma,/pgf/number format/1000 sep={\,}}}}
+
+% Столбец с выравниванием текста по левому краю (таблица системных вызовов).
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}

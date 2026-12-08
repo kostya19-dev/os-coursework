@@ -1,0 +1,21 @@
+% Схема алгоритма записи события в журнал (record_event).
+\begin{tikzpicture}[node distance=5mm]
+\coordinate (S) at (7,0); \coordinate (R) at (10.6,0);
+\node[term] (s) {Начало};
+\node[dec,below=of s] (d1) {Запись разрешена (\code{record_events})?};
+\node[proc,below=of d1] (p1) {\code{event_sequence}++;\\event = \code{&events[head]}};
+\node[proc,below=of p1] (p2) {Записать в event номер, время now,\\длительность dt и вид \code{kind}};
+\node[proc,below=of p2] (p3) {\code{head} = (\code{head} + 1) \% 256};
+\node[dec,below=of p3] (d2) {\code{used} < 256?};
+\node[proc,below=of d2] (p4) {\code{overwritten}++};
+\node[term,below=10mm of p4] (e) {Конец};
+\node[proc] (a1) at (d2-|S) {\code{used}++};
+\fccomment{s}{Запись события \code{record_event}\\Вход: данные ЦП \code{cpu}, вид \code{kind}, now, dt\\Выход: запись в кольцевом журнале}
+\draw[fl] (s)--(d1) (d1)--(p1) (p1)--(p2) (p2)--(p3) (p3)--(d2) (d2)--(p4) (p4)--(e);
+\node[ys] at (d1.south) {Да}; \node[ys] at (d2.south) {Нет};
+\draw[fl] (d2.east)--node[ye,pos=0]{Да}(a1.west);
+\coordinate (m1) at ($(p4.south)!0.5!(e.north)$);
+\draw[fl] (a1.south)--(a1.south|-m1);
+\draw[fl] (d1.east)--node[ye,pos=0]{Нет}(d1.east-|R);
+\draw[fla] (d1.east-|R)|-(m1);
+\end{tikzpicture}

@@ -1,0 +1,27 @@
+% Схема алгоритма обработчика начала (on_entry).
+\begin{tikzpicture}[node distance=5mm]
+\coordinate (S) at (7,0); \coordinate (R) at (10.6,0);
+\node[term] (s) {Начало};
+\node[dec,below=of s] (d1) {\code{vector} == \code{NET_RX_SOFTIRQ}?};
+\node[dec,below=of d1] (d2) {Учёт разрешён (\code{enabled})?};
+\node[proc,below=of d2] (p1) {now = \code{ktime_get_ns()};\\\code{cpu} = \code{this_cpu_ptr(rx_cpus)}};
+\node[proc,below=of p1] (p2) {Захватить блокировку \code{cpu}, запретив прерывания};
+\node[proc,below=of p2] (p3) {\code{entries}++};
+\node[dec,below=of p3] (d3) {\code{active} == 1?};
+\node[proc,below=10mm of d3] (p4) {Отметить начало:\\\code{active} = 1, \code{start_ns} = now};
+\node[sub,below=of p4] (p5) {Записать начало:\\\code{record_event(cpu, 1, now, 0)}};
+\node[proc,below=of p5] (p6) {Освободить блокировку, восстановить прерывания};
+\node[term,below=8mm of p6] (e) {Конец};
+\node[proc] (a1) at (d3-|S) {\code{repeated_entries}++};
+\fccomment{s}{Обработчик точки \code{softirq_entry}\\Вход: номер softirq\\ \code{vector}\\Выход: учтено начало обработки}
+\draw[fl] (s)--(d1) (d1)--(d2) (d2)--(p1) (p1)--(p2) (p2)--(p3) (p3)--(d3)
+ (d3)--(p4) (p4)--(p5) (p5)--(p6) (p6)--(e);
+\node[ys] at (d1.south) {Да}; \node[ys] at (d2.south) {Да}; \node[ys] at (d3.south) {Нет};
+\draw[fl] (d3.east)--node[ye,pos=0]{Да}(a1.west);
+\coordinate (m1) at ($(d3.south)!0.65!(p4.north)$);
+\draw[fla] (a1.south)|-(m1);
+\coordinate (m2) at ($(p6.south)!0.5!(e.north)$);
+\draw[fl] (d1.east)--node[ye,pos=0]{Нет}(d1.east-|R)
+ (d2.east)--node[ye,pos=0]{Нет}(d2.east-|R);
+\draw[fla] (d1.east-|R)|-(m2);
+\end{tikzpicture}

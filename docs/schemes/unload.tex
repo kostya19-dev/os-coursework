@@ -1,0 +1,13 @@
+% Схема алгоритма выгрузки модуля (netrx_exit).
+\begin{tikzpicture}[node distance=5mm]
+\node[term] (s) {Начало};
+\node[proc,below=of s] (p1) {Запретить учёт (\code{enabled} = false)};
+\node[proc,below=of p1] (p2) {Отключить обработчик \code{on_entry} от точки \code{softirq_entry}};
+\node[proc,below=of p2] (p3) {Отключить обработчик \code{on_exit} от точки \code{softirq_exit}};
+\node[proc,below=of p3] (p4) {Дождаться завершения выполняющихся обработчиков};
+\node[proc,below=of p4] (p5) {Удалить каталог \code{/proc/netrx_monitor}};
+\node[sub,below=of p5] (p6) {Освободить данные ЦП и журналы};
+\node[term,below=of p6] (e) {Конец};
+\fccomment{s}{Освобождение ресурсов \code{netrx_exit}\\Вход: подключённые обработчики,\\данные ЦП, каталог \code{/proc}\\Выход: ресурсы освобождены}
+\draw[fl] (s)--(p1) (p1)--(p2) (p2)--(p3) (p3)--(p4) (p4)--(p5) (p5)--(p6) (p6)--(e);
+\end{tikzpicture}

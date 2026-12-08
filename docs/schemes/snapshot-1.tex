@@ -1,0 +1,27 @@
+% Схема алгоритма создания копии данных (snapshot_take), часть 1.
+\begin{tikzpicture}[node distance=4mm]
+\coordinate (S) at (6.8,0); \coordinate (Q) at (10.8,0); \coordinate (R) at (11.8,0);
+\node[term] (s) {Начало};
+\node[proc,below=of s] (p1) {Выделить память под копию \code{snapshot} (\code{kzalloc})};
+\node[dec,below=of p1] (d1) {Память выделена?};
+\node[proc,below=of d1] (p2) {\code{count} = \code{num_possible_cpus()};\\выделить массив \code{cpus} (\code{kvcalloc})};
+\node[dec,below=of p2] (d2) {Массив \code{cpus} выделен?};
+\node[dec,below=of d2] (d3) {Файл \code{events} и запись разрешена?};
+\node[proc] (p3) at ($(d3-|S)+(0,-1.8)$) {Выделить массив событий на \code{count}·256 записей (\code{kvcalloc})};
+\node[dec,below=of p3] (d4) {Массив событий выделен?};
+\coordinate (m1) at ($(d4.south)+(0,-5mm)$);
+\node[proc] (p4) at ($(m1-|d3)+(0,-10mm)$) {\code{index} = 0};
+\node[conn,below=of p4] (A) {А};
+\node[conn] (B) at (A-|Q) {Б};
+\node[conn] (V) at (A-|R) {В};
+\fccomment{s}{Создание копии \code{snapshot_take}\\Вход: признак файла событий\\Выход: копия \code{snapshot} или NULL}
+\draw[fl] (s)--(p1) (p1)--(d1) (d1)--(p2) (p2)--(d2) (d2)--(d3) (d3)--(p4) (p4)--(A)
+ (p3)--(d4) (d4.south)--(m1);
+\node[ys] at (d1.south) {Да}; \node[ys] at (d2.south) {Да}; \node[ys] at (d3.south) {Нет};
+\node[ys] at (d4.south) {Да};
+\draw[fl] (d3.east)--node[ye,pos=0]{Да}(d3.east-|S)--(p3);
+\draw[fla] (m1)--(m1-|d3);
+\draw[fl] (d1.east)--node[ye,pos=0]{Нет}(d1.east-|R) (d1.east-|R)--(V);
+\draw[fl] (d2.east)--node[ye,pos=0]{Нет}(d2.east-|Q) (d2.east-|Q)--(B);
+\draw[fl] (d4.east)--node[ye,pos=0]{Нет}(d4.east-|Q);
+\end{tikzpicture}
